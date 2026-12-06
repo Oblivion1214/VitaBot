@@ -2,6 +2,7 @@
 const { EmbedBuilder, PermissionFlagsBits, ChannelType } = require('discord.js');
 const path = require('path');
 const { crearAlmacenConfiguracionJson } = require('./almacenConfiguracionJson');
+const { localizarMensaje, traducir } = require('./idiomas');
 
 const LOG_CHANNEL_NAME = 'vitabot-logs';
 const CONFIG_PATH = process.env.AUDIT_CONFIG_PATH || path.join(__dirname, '../config/audit-config.json');
@@ -64,11 +65,11 @@ async function invalidarPanelSetup(client, guildId) {
             if (canal) {
                 const msg = await canal.messages.fetch(messageId).catch(() => null);
                 if (msg) {
-                    await msg.edit({
+                    await msg.edit(localizarMensaje({
                         content: '🛑 **Este panel ha sido invalidado.** La configuración se realizó mediante el comando maestro `/config`.',
                         embeds: [],
                         components: []
-                    });
+                    }, config.idioma));
                     console.log(`[Rastreo Logger] Panel de bienvenida invalidado en ${guildId}.`);
                 }
             }
@@ -121,8 +122,8 @@ function obtenerConfigServidor(guildId, idiomaDefecto = 'es', guildName = null) 
 }
 
 function actualizarConfigServidor(guildId, nuevaConfig, guildName = null) {
-    const config = cargarConfig();
     const actual = obtenerConfigServidor(guildId, 'es', guildName);
+    const config = cargarConfig();
     config[guildId] = { ...actual, ...nuevaConfig };
     if (guildName) config[guildId].guildName = guildName;
     guardarConfig(config);
@@ -152,11 +153,11 @@ async function obtenerCanalLog(guild) {
         if (canalElegido) {
             const permisos = canalElegido.permissionsFor(me);
             // Validación extendida de permisos para evitar fallos en canales privados
-            if (!permisos.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+            if (!permisos?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
                 console.warn(`[Logger] FALLO DE PERMISOS en #${canalElegido.name} (${guild.name}).`);
-                const systemChan = guild.systemChannel || guild.channels.cache.find(c => c.permissionsFor(me).has(PermissionFlagsBits.SendMessages));
+                const systemChan = guild.systemChannel || guild.channels.cache.find(c => c.isTextBased?.() && c.permissionsFor(me)?.has(PermissionFlagsBits.SendMessages));
                 if (systemChan) {
-                    await systemChan.send(`🚨 **Error de Configuración:** No tengo acceso al canal <#${canalElegido.id}>. Por favor, añádeme a sus permisos.`).catch(() => null);
+                    await systemChan.send(traducir(`🚨 **Error de Configuración:** No tengo acceso al canal <#${canalElegido.id}>. Por favor, añádeme a sus permisos.`, config.idioma)).catch(() => null);
                 }
                 return null;
             }
@@ -172,7 +173,9 @@ async function obtenerCanalLog(guild) {
     const canalExistente = guild.channels.cache.find(c => c.name === LOG_CHANNEL_NAME && c.type === ChannelType.GuildText);
     if (canalExistente) {
         console.log(`[Logger] Canal automático encontrado: #${LOG_CHANNEL_NAME}`);
-        return canalExistente;
+        return canalExistente.permissionsFor(me)?.has([
+            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks,
+        ]) ? canalExistente : null;
     }
 
     // 3. Crear canal propio. Con los permisos limitados (ManageChannels)
@@ -254,13 +257,11 @@ async function log(guild, { categoria = 'general', titulo, descripcion, campos =
         if (!canal) return;
 
         const embed = new EmbedBuilder()
-            .setTitle(`${EMOJIS[categoria] ?? '⚙️'} ${titulo}`)
+            .setTitle(`${EMOJIS[categoria] ?? '⚙️'} ${traducir(titulo, configServidor.idioma)}`)
             .setDescription(descripcion || 'Sin descripción disponible.')
             .setColor(COLORS[categoria] ?? COLORS.general)
             .setTimestamp()
-            .setFooter({ text: 'VitaBot Shield 🔨 — Logs Sanitizados' + 
-                'EL SISTEMA NO ES PERFECTO: Siempre revisa los enlaces con tu propio juicio, especialmente si el veredicto de Vita es ambiguo o si el enlace tiene un score de riesgo moderado.' 
-            });
+            .setFooter({ text: 'VitaBot · Registro de auditoría' });
 
         if (usuario) {
             embed.setAuthor({
@@ -278,13 +279,14 @@ async function log(guild, { categoria = 'general', titulo, descripcion, campos =
             });
         }
 
-        return await canal.send({
+        return await canal.send(localizarMensaje({
             embeds: [embed],
-            components: componentes
-        }).catch(err => console.error('[Logger] Error al enviar mensaje:', err.message));
+            components: componentes,
+            allowedMentions: { parse: [] },
+        }, configServidor.idioma)).catch(() => console.error('[Auditoría] No se pudo enviar el registro.'));
 
     } catch (e) {
-        console.error('[Logger Critical Error]:', e.message);
+        console.error('[Auditoría] No se pudo completar el registro.');
     }
 }
 

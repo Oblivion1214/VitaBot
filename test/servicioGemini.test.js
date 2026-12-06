@@ -1,6 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearServicioGemini, obtenerModelos } = require('../utils/servicioGemini');
+test('el idioma del servidor se aplica al chat y al análisis sin modificar el mensaje enviado', async () => {
+    const calls = [];
+    const service = crearServicioGemini({ env: { GEMINI_API_KEY: 'fake' },
+        clientFactory: () => ({ models: { generateContent: async call => { calls.push(call); return { text: 'Hello' }; } } }),
+    });
+    for (const kind of ['chat', 'analysis']) await service.generate({ scope: kind, kind, contents: 'Texto original', idioma: 'en' });
+    for (const call of calls) {
+        assert.match(call.config.systemInstruction, /Respond in English/);
+        assert.equal(call.contents, 'Texto original');
+    }
+});
 test('SDK nuevo usa configuración compartida sin herramientas, reintentos o continuaciones implícitas', async () => {
     const calls = []; let clientOptions;
     const service = crearServicioGemini({ env: { GEMINI_API_KEY: 'fake' }, clientFactory: options => {

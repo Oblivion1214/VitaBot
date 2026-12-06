@@ -28,17 +28,19 @@ function validarSeparacionEstado(env, root, production, productionRoot) {
         return process.platform === 'win32' ? value.toLowerCase() : value;
     }
     const statePath = (settings, base, name) => canonical(path.resolve(base, settings[name] || (name === 'AUDIT_CONFIG_PATH'
-        ? 'config/audit-config.json' : path.join(path.dirname(settings.AUDIT_CONFIG_PATH || 'config/audit-config.json'), 'security-state.json'))));
-    const propias = ['AUDIT_CONFIG_PATH', 'SECURITY_STATE_PATH'].map(key => statePath(env, root, key));
-    const principales = ['AUDIT_CONFIG_PATH', 'SECURITY_STATE_PATH'].map(key => statePath(production, productionRoot, key));
+        ? 'config/audit-config.json' : path.join(path.dirname(settings.AUDIT_CONFIG_PATH || 'config/audit-config.json'),
+            name === 'MUSIC_STATE_PATH' ? 'music-state.json' : 'security-state.json'))));
+    const fields = ['AUDIT_CONFIG_PATH', 'SECURITY_STATE_PATH', 'MUSIC_STATE_PATH'];
+    const propias = fields.map(key => statePath(env, root, key));
+    const principales = fields.map(key => statePath(production, productionRoot, key));
     function mismoArchivo(a, b) {
         if (a === b) return true;
         if (!fs.existsSync(a) || !fs.existsSync(b)) return false;
         const x = fs.statSync(a), y = fs.statSync(b);
         return x.ino !== 0 && x.dev === y.dev && x.ino === y.ino;
     }
-    if (mismoArchivo(propias[0], propias[1]) || propias.some(a => principales.some(b => mismoArchivo(a, b))) ||
-        path.dirname(propias[0]) !== path.dirname(propias[1]) ||
+    if (propias.some((a, index) => propias.slice(index + 1).some(b => mismoArchivo(a, b))) || propias.some(a => principales.some(b => mismoArchivo(a, b))) ||
+        propias.some(archivo => path.dirname(archivo) !== path.dirname(propias[0])) ||
         principales.some(archivo => path.dirname(archivo) === path.dirname(propias[0]))) {
         throw Error('Pruebas requiere archivos de estado separados de producción y una carpeta propia para sus respaldos.');
     }

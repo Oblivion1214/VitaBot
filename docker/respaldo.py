@@ -60,7 +60,10 @@ def leer_seguro(raiz, relativo):
 
 
 def validar_estado(datos):
-    for nombre in ("estado/audit-config.json", "estado/security-state.json"):
+    nombres = ["estado/audit-config.json", "estado/security-state.json"]
+    if "estado/music-state.json" in datos:
+        nombres.append("estado/music-state.json")
+    for nombre in nombres:
         if not isinstance(json.loads(datos[nombre]), dict):
             raise FalloRespaldo("estado_invalido")
 
@@ -68,6 +71,8 @@ def validar_estado(datos):
 def capturar(raiz):
     for _ in range(3):
         datos = {nombre: leer_seguro(raiz, nombre) for nombre in REQUERIDOS}
+        if (raiz / "estado/music-state.json").exists():
+            datos["estado/music-state.json"] = leer_seguro(raiz, "estado/music-state.json")
         for carpeta in CARPETAS_CODIGO:
             base = raiz / "codigo" / carpeta
             if base.is_symlink():
@@ -95,7 +100,7 @@ def capturar(raiz):
         if (raiz / "privado/control-homepage.json").exists():
             datos["privado/control-homepage.json"] = leer_seguro(raiz, "privado/control-homepage.json")
         # Cada JSON se escribe por rename atómico. Reintentar si cambió durante la captura.
-        vigilados = set(REQUERIDOS) | {n for n in datos if n.startswith("privado/")}
+        vigilados = set(REQUERIDOS) | {n for n in datos if n.startswith(("privado/", "estado/"))}
         if all(datos[n] == leer_seguro(raiz, n) for n in vigilados):
             validar_estado(datos)
             if sum(map(len, datos.values())) > MAX_ENTRADA:

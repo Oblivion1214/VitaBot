@@ -7,9 +7,10 @@ module.exports = {
         try {
             const session = obtenerSesionActiva(interaction);
             const current = session.current;
+            const estados = { playing: 'Reproduciendo', paused: 'En pausa', autopaused: 'Pausa automática', buffering: 'Preparando audio', idle: 'En espera' };
             const embed = new EmbedBuilder().setTitle('🔊 Estado del audio').setColor('#C62828')
                 .addFields(
-                    { name: 'Estado', value: current?.started ? session.player.state.status : current ? 'Preparando audio' : 'En espera', inline: true },
+                    { name: 'Estado', value: current?.started ? (estados[session.player.state.status] || 'Preparando audio') : current ? 'Preparando audio' : 'En espera', inline: true },
                     { name: 'Formato de envío', value: `Opus · 48 kHz · estéreo · objetivo ${session.bitrate} kbps`, inline: true },
                     { name: 'Reproducción', value: formatearDuracion((current?.resource?.playbackDuration || 0) / 1000), inline: true },
                     { name: 'Cola', value: `${session.tracks.length} canciones pendientes`, inline: true })

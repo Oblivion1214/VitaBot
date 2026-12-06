@@ -19,6 +19,8 @@ const { escanearEnlace, ejecutarCuarentena } = require('./utils/linkGuard');
 const { manejarRolAutoservicio } = require('./utils/rolesAutoservicio');
 const { manejarBotonCuarentena } = require('./utils/cuarentena');
 const { iniciarMantenimiento } = require('./utils/mantenimiento');
+const { prepararInteraccion } = require('./utils/idiomas');
+const { almacenMusica } = require('./utils/almacenMusica');
 
 // 3. CLIENTE
 const client = new Client({
@@ -36,7 +38,7 @@ client.genius = new Genius.Client(process.env.GENIUS_TOKEN);
 console.log('» | Motor de letras (Genius SDK) sincronizado.');
 
 // 5. MÚSICA
-client.music = new ServicioMusica(client, { maxSessions: esEntornoPruebas() ? 1 : 3 });
+client.music = new ServicioMusica(client, { storage: almacenMusica, ...(esEntornoPruebas() ? { maxSessions: 1 } : {}) });
 manejoErrores.registrarLimpieza(() => client.music.close());
 const maintenance = iniciarMantenimiento();
 manejoErrores.registrarLimpieza(() => maintenance.close());
@@ -47,6 +49,11 @@ client.on('voiceStateUpdate', (oldState, newState) => {
 
 // 6. EVENTOS DE SERVIDOR
 registrarGuildCreate(client);
+client.on('guildDelete', guild => {
+    client.music.get(guild.id)?.stop();
+    try { almacenMusica.removeGuild(guild.id); }
+    catch { console.warn('[Música] No se pudieron limpiar los datos del servidor retirado.'); }
+});
 
 // 7. CARGA DE COMANDOS
 client.commands = new Collection();
@@ -65,11 +72,24 @@ client.once('clientReady', async () => {
     client.user.setActivity(esEntornoPruebas() ? 'Pruebas | /play' : '/play | v4.0', { type: 2 });
 
     await reconciliarServidores(client);
+    await client.music.restoreQueues({ permitted: esServidorPermitido, getConfig: obtenerConfigServidor })
+        .catch(() => console.warn('[Música] Las colas guardadas requieren revisión con /listas recuperar.'));
 });
 
 // 9. DISPATCHER DE INTERACCIONES
 client.on('interactionCreate', async (interaction) => {
     if (manejoErrores.estaCerrando() || !esServidorPermitido(interaction.guildId)) return;
+    prepararInteraccion(interaction, () => {
+        const guildId = interaction.guildId || setupCollectors.get(interaction.message?.id)?.guildId;
+        if (guildId) return obtenerConfigServidor(guildId).idioma === 'en' ? 'en' : 'es';
+        return interaction.locale?.startsWith('en') ? 'en' : 'es';
+    });
+    if (interaction.isAutocomplete?.()) {
+        const command = client.commands.get(interaction.commandName);
+        try { await command?.autocomplete?.(interaction); }
+        catch { await interaction.respond([]).catch(() => null); }
+        return;
+    }
     // ── SLASH COMMANDS ──
     if (interaction.isChatInputCommand()) {
         const command = client.commands.get(interaction.commandName);

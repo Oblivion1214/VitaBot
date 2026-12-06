@@ -8,6 +8,7 @@ const {
 } = require('discord.js');
 const { log, obtenerConfigServidor, actualizarConfigServidor, obtenerCanalLog, registrarMensajeSetup } = require('./logger');
 const { esServidorPermitido } = require('./identidadEjecucion');
+const { localizarMensaje, traducir } = require('./idiomas');
 
 // ─────────────────────────────────────────────
 // TRADUCCIONES
@@ -15,8 +16,8 @@ const { esServidorPermitido } = require('./identidadEjecucion');
 const i18n = {
     es: {
         welcome_title:   '✨ Vita Graf Eisen: Conectada',
-        welcome_desc:    '¡Hola! Soy un sistema multifunción enfocado en **audio Hi-Fi** y auditoría de seguridad.',
-        kbps_advice:     '💡 **Tip:** Para audio Hi-Fi, sube el bitrate de los canales de voz a 96kbps o más si tienes Server Boost.',
+        welcome_desc:    '¡Hola! Soy Vita. Puedo reproducir música, revisar enlaces y ayudarte con la moderación.',
+        kbps_advice:     '🎵 Audio Opus de hasta 128 kbps, ajustado al canal de voz. Usa `/audiostats` para consultar el estado.',
         channel_prompt:  '📋 **¿Dónde quieres que envíe los logs de auditoría?**\nElige un canal existente de la lista, o selecciona **"Crear canal propio (vitabot-logs)"** para que yo cree uno.',
         setup_button:    'Confirmar Canal y Activar',
         lang_button:     'Change to English 🇺🇸',
@@ -29,8 +30,8 @@ const i18n = {
     },
     en: {
         welcome_title:   '✨ Vita Graf Eisen: Connected',
-        welcome_desc:    'Hello! I am a multi-function system focused on **Hi-Fi audio** and security auditing.',
-        kbps_advice:     '💡 **Tip:** For Hi-Fi audio, set voice channel bitrate to 96kbps or higher if you have Server Boost.',
+        welcome_desc:    'Hello! I am Vita. I can play music, check links and help with moderation.',
+        kbps_advice:     '🎵 Opus audio up to 128 kbps, adjusted to the voice channel. Use `/audiostats` to check its status.',
         channel_prompt:  '📋 **Where should I send audit logs?**\nPick an existing channel from the list, or select **"Create own channel (vitabot-logs)"**.',
         setup_button:    'Confirm Channel & Activate',
         lang_button:     'Cambiar a Español 🇲🇽',
@@ -61,19 +62,20 @@ const setupSessions = new Map();
  * @param {import('discord.js').User|null} configuradoPor
  */
 async function enviarMensajeBienvenidaLog(canal, guild, configuradoPor = null) {
+    const idioma = obtenerConfigServidor(guild.id).idioma;
     const embed = new EmbedBuilder()
         .setTitle('🛡️ Canal de Auditoría Configurado')
         .setDescription(
             `Este canal ha sido designado para recibir los logs de **VitaBot**.\n\n` +
             `**Servidor:** ${guild.name}\n` +
-            (configuradoPor ? `**Configurado por:** ${configuradoPor.tag ?? configuradoPor.username}\n` : '') +
+            (configuradoPor ? traducir(`**Configurado por:** ${configuradoPor.tag ?? configuradoPor.username}\n`, idioma) : '') +
             `\nAquí recibirás registros de música, moderación, seguridad y sistema.`
         )
         .setColor('#57F287')
-        .setFooter({ text: 'VitaBot Shield 🔨 — Logs Sanitizados' })
+        .setFooter({ text: 'VitaBot · Registro de auditoría' })
         .setTimestamp();
 
-    await canal.send({ embeds: [embed] })
+    await canal.send(localizarMensaje({ embeds: [embed], allowedMentions: { parse: [] } }, idioma))
         .catch(e => console.error(`[guildSetup] No pude enviar bienvenida al canal de logs: ${e.message}`));
 }
 
@@ -102,7 +104,7 @@ function construirMenuCanales(guild, lang) {
         // Canales existentes del servidor
         ...canalesTexto.map(c => ({
             label: `#${c.name}`.substring(0, 100),
-            description: c.topic ? c.topic.substring(0, 100) : 'Sin descripción',
+            description: c.topic ? c.topic.substring(0, 100) : (lang === 'en' ? 'No description' : 'Sin descripción'),
             value: c.id,
             emoji: '💬'
         }))
@@ -131,7 +133,7 @@ function generarPanel(lang, guild) {
             `${t.timeout_warn}`
         )
         .setColor('#FF9900')
-        .setFooter({ text: 'Sistema de Laboratorio VitaBot 🔨' });
+        .setFooter({ text: 'VitaBot' });
 
     const menuCanales   = construirMenuCanales(guild, lang);
     const rowMenu       = new ActionRowBuilder().addComponents(menuCanales);
@@ -186,9 +188,9 @@ function registrarGuildCreate(client) {
             );
 
             if (canalAnuncio) {
-                await canalAnuncio.send({
+                await canalAnuncio.send(localizarMensaje({
                     content: `✨ **Vita Graf Eisen ha llegado.**\nHe enviado el panel de configuración al Dueño por DM. Si no responde, cualquier Admin puede usar \`/config\` para activarme.`
-                }).catch(e => console.error(`[Error Rastreo] Anuncio fallido en ${guild.name}: ${e.message}`));
+                }, obtenerConfigServidor(guild.id).idioma)).catch(e => console.error(`[Error Rastreo] Anuncio fallido en ${guild.name}: ${e.message}`));
             }
 
             // 2. Idioma y Configuración inicial
@@ -234,7 +236,7 @@ function registrarGuildCreate(client) {
                         const configActual = obtenerConfigServidor(guild.id, currentLang, guild.name);
                         
                         if (!configActual._setupCompleto) {
-                            await msg.edit({ content: '⏰ Tiempo de configuración agotado. Vita se retira.', embeds: [], components: [] }).catch(() => null);
+                            await msg.edit(localizarMensaje({ content: '⏰ Tiempo de configuración agotado. Vita se retira.', embeds: [], components: [] }, currentLang)).catch(() => null);
                             await new Promise(r => setTimeout(r, 1500));
                             // Una confirmación puede llegar mientras Discord edita el panel o durante el aviso.
                             // Comprobar otra vez justo antes de emitir la solicitud de salida.
@@ -245,7 +247,7 @@ function registrarGuildCreate(client) {
                             }
                         } else {
                             // Se completó por otra vía (ej. comando /config), solo limpiamos los botones
-                            await msg.edit({ content: '✅ Configuración completada.', embeds: [], components: [] }).catch(() => null);
+                            await msg.edit(localizarMensaje({ content: '✅ Configuración completada.', embeds: [], components: [] }, currentLang)).catch(() => null);
                         }
                     }
                 } catch (error) {
@@ -274,6 +276,7 @@ function registrarGuildCreate(client) {
                 },
                 time: 10 * 60 * 1000
             });
+            collector.guildId = guild.id;
 
             // Registrar el collector activo para que index.js no interfiera.
             // Se indexa por DOS claves:
@@ -316,7 +319,7 @@ function registrarGuildCreate(client) {
                             if (esPrivado && !tienePermisos) {
                                 avisoEstado = currentLang === 'es'
                                     ? `\n\n🔒 **Error de Acceso:** Añade mi rol en Ajustes del Canal > Permisos > Añadir miembros o roles > Rol **Vita-Bot** y Miembro **Vita-Bot** para continuar.`
-                                    : `\n\n🔒 **Access Error:** The channel is private and I dont have permission. Please add my role in Channel Settings > Permissions > Add members or roles > **Vita-Bot** role and **Vita-Bot** member to continue.`;
+                                    : '\n\n🔒 **Access error:** I need View Channel, Send Messages and Embed Links in this channel. Update my permissions to continue.';
                             } else if (esPrivado && tienePermisos) {
                                 avisoEstado = currentLang === 'es'
                                     ? `\n\n✅ **Canal Privado:** Permisos verificados.`

@@ -35,7 +35,7 @@ function preparar(t, opciones = {}) {
         send: async contenido => { mensajes.push(contenido); } };
     const guild = { id: 'servidor', name: 'Servidor de prueba', members: { me: {} },
         channels: { cache: new Collection([['registro', canal]]) } };
-    const logger = opciones.logger || cargarModulo('utils/logger.js', { env: { AUDIT_CONFIG_PATH: ruta } });
+    const logger = { ...cargarModulo('utils/logger.js', { env: { AUDIT_CONFIG_PATH: ruta } }), ...opciones.logger };
     const interfaz = cargarModulo('utils/interfazMusica.js', { logger,
         console: { warn: mensaje => avisos.push(mensaje) } });
     const servicio = new EventEmitter();
@@ -57,6 +57,9 @@ test('la reproducción envía el registro al canal designado del servidor', asyn
     assert.match(registro.title, /Reproducción iniciada/);
     assert.equal(registro.fields.find(c => c.name === 'Canción').value, 'Canción de prueba');
     assert.equal(registro.fields.find(c => c.name === 'Canal de voz').value, '<#voz>');
+    assert.equal(registro.footer.text, 'VitaBot · Registro de auditoría');
+    assert.doesNotMatch(JSON.stringify(registro), /SISTEMA NO ES|score de riesgo/);
+    assert.deepEqual(Array.from(f.mensajes[0].allowedMentions.parse), []);
     assert.equal(JSON.parse(fs.readFileSync(f.ruta)).otro.canalLogId, 'registro-otro');
 });
 

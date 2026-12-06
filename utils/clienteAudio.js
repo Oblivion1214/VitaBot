@@ -72,7 +72,9 @@ class ClienteAudio {
     open(track, bitrate, signal) {
         return this.request(`/v1/stream?${new URLSearchParams({ url: track.url, bitrate: String(bitrate) })}`, { stream: true, signal });
     }
-    speak(text, bitrate, signal) { return this.request(`/v1/tts?bitrate=${bitrate}`, { stream: true, json: { text, lang: 'es' }, signal }); }
+    speak(text, bitrate, signal, idioma = 'es') {
+        return this.request(`/v1/tts?bitrate=${bitrate}`, { stream: true, json: { text, lang: idioma === 'en' ? 'en' : 'es' }, signal });
+    }
     health() { return this.request('/health', { timeout: 5000 }); }
 }
 module.exports = { ClienteAudio };

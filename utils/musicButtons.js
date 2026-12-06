@@ -1,6 +1,7 @@
 const { MessageFlags } = require('discord.js');
 const { ErrorAudio } = require('../audio/protocolo');
 const { obtenerSesionActiva, responderError, crearMensajeCola, mostrarLetra } = require('./interfazMusica');
+const { verificarControlMusica, saltarOVotar } = require('./controlMusica');
 
 async function manejarBotonesMusica(interaction) {
     try {
@@ -14,9 +15,10 @@ async function manejarBotonesMusica(interaction) {
         }
         if (action === 'musica_queue') return interaction.reply({ ...crearMensajeCola(session), flags: MessageFlags.Ephemeral });
         if (action === 'musica_lyrics') return await mostrarLetra(interaction, session.current.track);
+        if (action !== 'musica_salto') verificarControlMusica(interaction);
         let content;
         if (action === 'musica_pausa') content = session.pause() ? '⏸️ Música pausada.' : '▶️ Música reanudada.';
-        else if (action === 'musica_salto') { session.skip(); content = '⏭️ Pista omitida.'; }
+        else if (action === 'musica_salto') content = saltarOVotar(interaction, session);
         else if (action === 'musica_stop') { session.stop(); content = '⏹️ Sesión terminada y cola vacía.'; }
         else if (action === 'musica_shuffle') { session.shuffle(); content = '🔀 Cola mezclada.'; }
         else throw new ErrorAudio('Control no disponible.', 400);

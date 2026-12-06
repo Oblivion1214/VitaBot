@@ -152,7 +152,51 @@ temporizador pendiente vuelve a verificar la confirmación antes de abandonar el
 servidor. Las sesiones duplicadas y los paneles anteriores no pueden retirar un
 bot ya confirmado. `/config` sigue disponible para administradores autorizados.
 
+## Ayuda, listas y comunidad
+
+`/ayuda` permite buscar comandos y explorarlos por categoría. Muestra ejemplos y
+los permisos necesarios. `/diagnostico` comprueba permisos, estado del servicio
+de audio y almacenamiento. Por defecto comprueba también una búsqueda real en
+YouTube; `youtube: false` permite omitirla. Solo requiere Gestionar servidor.
+
+`/listas guardar nombre: Favoritas` conserva la canción actual y las pendientes.
+Las listas pertenecen al usuario dentro del servidor. `/listas ver`, `cargar` y
+`borrar` permiten administrarlas. Se respetan las dos horas por pista y seis horas
+de audio pendiente. El estado se guarda junto a la configuración de auditoría en
+`music-state.json`; `MUSIC_STATE_PATH` puede indicar otra ruta.
+
+La cola se guarda tras cada cambio y se conserva al cerrar el bot. Al reiniciar,
+Vita la recupera si hay oyentes en su canal original, permisos y una sesión de
+audio disponible. La pista interrumpida comienza desde el principio.
+`/listas recuperar` permite recuperarla manualmente. Detener la sesión o salir
+todos los oyentes vacía la cola. Las listas personales se conservan.
+
+Desde `/config` se elige un rol DJ y se activa o desactiva la recuperación
+automática. Con un rol DJ configurado, pausar, mezclar y detener requieren ese
+rol o Gestionar servidor. Con `/skip` y el botón de salto, el solicitante de la
+pista, el DJ y los administradores pueden saltarla directamente. Los demás oyentes votan y necesitan
+mayoría absoluta de los miembros humanos en ese canal. Cada persona cuenta una
+vez por pista. Si no se configura rol DJ, los otros controles son compartidos.
+
+`/encuesta` crea una encuesta nativa, con 2–10 opciones separadas por `|`, hasta
+55 caracteres por opción y duración de 1–768 horas. Tanto el usuario como Vita
+necesitan Crear encuestas en el canal. `/evento crear` programa un evento de voz
+con una fecha ISO que incluya zona horaria, nombre y canal. Crear requiere Crear
+eventos en el canal; cancelar requiere Gestionar eventos.
+`/evento listar` muestra los próximos eventos. Los
+miembros pueden seguirlos con el botón «Me interesa» de Discord.
+
+Estas funciones usan el idioma elegido por servidor en `/config`, español o
+inglés. Los nombres de listas, preguntas, opciones y eventos conservan el texto
+original. Los respaldos locales diarios incluyen el estado de música y conservan
+siete copias. El respaldo completo admite también instalaciones anteriores sin
+archivo de música.
+
 ## Conversación con Vita
+
+`/config` permite elegir español o inglés por servidor. El idioma se aplica a
+respuestas, botones, errores, registros de auditoría, chat y voz de `/decir`.
+Los nombres, consultas, letras y mensajes recuperados conservan su contenido original.
 
 `/chatconvita` sirve para charlar y divertirse con la personalidad de Vita, de
 *Mahou Shoujo Lyrical Nanoha*: anime, videojuegos, historias, bromas y adivinanzas.

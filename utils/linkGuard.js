@@ -297,7 +297,7 @@ async function analizarEnlaceSinCache(link) {
             reporte.nivel     = 'ALTO';
         } else if ((resIPQSData?.risk_score ?? 0) >= 85 || resIPQSData?.phishing || resIPQSData?.malware) {
             reporte.detectado = true;
-            reporte.motivo    = `IPQualityScore: Score de riesgo ${resIPQSData.risk_score}/100${resIPQSData.phishing ? ' · Phishing confirmado' : ''}${resIPQSData.malware ? ' · Malware confirmado' : ''}`;
+            reporte.motivo    = `IPQualityScore: Puntuación de riesgo ${resIPQSData.risk_score}/100${resIPQSData.phishing ? ' · Suplantación de identidad detectada' : ''}${resIPQSData.malware ? ' · Software malicioso detectado' : ''}`;
             reporte.nivel     = 'ALTO';
         } else if (tieneExtension) {
             reporte.motivo = 'Archivo ejecutable: requiere precaución, sin detección confirmada.';

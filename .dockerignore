@@ -14,6 +14,7 @@
 !audio/*.js
 !config/
 !config/personajes.json
+!config/traducciones-en.json
 !config/personalidadVita.js
 !docker/
 !docker/*.cjs
