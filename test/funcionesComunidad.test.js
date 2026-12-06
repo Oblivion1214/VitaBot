@@ -101,6 +101,69 @@ test('la ayuda filtra por permisos y traduce las descripciones sin modificar los
     let choices; i.respond = async values => { choices = values; };
     await helpCommand.autocomplete(i); assert.deepEqual(choices, []);
 });
+
+function helpInteraction(values = {}, idioma = 'es', canManage = true) {
+    const i = interaction(values, idioma);
+    i.memberPermissions = { has: () => canManage };
+    i.client.commands = new Collection(['ayuda', 'listas', 'skip', 'config', 'diagnostico', 'encuesta', 'evento']
+        .map(name => [name, require('../commands/' + name)]));
+    i.collector = new EventEmitter();
+    i.fetchReply = async () => ({ createMessageComponentCollector: options => { i.collectorOptions = options; return i.collector; } });
+    return i;
+}
+
+test('las guías completas respetan el idioma del servidor y los límites reales de Discord', async () => {
+    for (const idioma of ['es', 'en']) {
+        for (const comando of ['ayuda', 'listas', 'skip', 'config', 'diagnostico', 'encuesta', 'evento']) {
+            const i = helpInteraction({ comando }, idioma);
+            await helpCommand.execute(i);
+            const embed = i.replies[0].embeds[0];
+            const payload = embed.toJSON(); // Valida también límites de cada campo con discord.js.
+            assert.ok(embed.length <= 6000, comando + ' ' + idioma);
+            assert.match(payload.title, new RegExp('/' + comando));
+            assert.ok(payload.fields.length >= 3);
+            assert.match(payload.description, idioma === 'en' ? /English option labels/ : /etiquetas en español/);
+            if (comando === 'config') assert.match(JSON.stringify(payload.fields), idioma === 'en' ? /save immediately/ : /guardan inmediatamente/);
+            if (comando === 'listas') assert.match(JSON.stringify(payload.fields), idioma === 'en' ? /restarts from the beginning/ : /empieza desde el principio/);
+            if (comando === 'evento') {
+                const date = payload.fields[0].value.match(/\d{4}-\d{2}-\d{2}T20:00-06:00/)[0];
+                assert.ok(eventCommand.interpretarFecha(date).getTime() > Date.now());
+            }
+        }
+    }
+});
+
+test('el menú permite abrir una guía, volver al listado y cambiar de categoría', async () => {
+    const i = helpInteraction({}, 'en');
+    await helpCommand.execute(i);
+    assert.equal(i.collectorOptions.filter({ user: { id: 'other' }, customId: 'ayuda_guia' }), false);
+    const click = (customId, values = []) => {
+        let result;
+        i.collector.emit('collect', { customId, values, update: async payload => { result = payload; } });
+        return result;
+    };
+    const detail = click('ayuda_guia', ['encuesta']);
+    assert.match(detail.embeds[0].toJSON().title, /Create polls/);
+    assert.match(detail.embeds[0].toJSON().fields[0].value, /question:.*answers:.*hours:/);
+    assert.equal(detail.components.at(-1).toJSON().components[0].disabled, true);
+    const listing = click('ayuda_volver');
+    assert.equal(listing.embeds[0].toJSON().title, '📖 VitaBot help');
+    click('ayuda_guia', ['listas']);
+    const category = click('ayuda_categoria', ['comunidad']);
+    assert.deepEqual(category.embeds[0].toJSON().fields.map(field => field.name), ['/encuesta', '/evento']);
+});
+
+test('la ayuda no permite abrir guías administrativas sin permisos, incluso con una selección manipulada', async () => {
+    const i = helpInteraction({ comando: 'config' }, 'es', false);
+    await helpCommand.execute(i);
+    assert.equal(i.replies[0].embeds[0].toJSON().fields[0].name, 'Sin resultados');
+    const options = i.replies[0].components[1].toJSON().components[0].options;
+    assert.equal(options.some(option => ['config', 'diagnostico'].includes(option.value)), false);
+    let deferred = false, updated = false;
+    i.collector.emit('collect', { customId: 'ayuda_guia', values: ['config'],
+        deferUpdate: async () => { deferred = true; }, update: async () => { updated = true; } });
+    assert.equal(deferred, true); assert.equal(updated, false);
+});
 test('el diagnóstico reconoce primero la interacción y describe fallos sin divulgar errores privados', async () => {
     const i = interaction({}, 'en');
     i.client.music = { worker: { health: async () => { assert.equal(i.deferred, true); throw Error('secret token'); } },
