@@ -1,6 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, escapeMarkdown } = require('discord.js');
 const { ErrorAudio, formatearDuracion } = require('../audio/protocolo');
-const { log } = require('./logger');
+const { log, obtenerConfigServidor } = require('./logger');
+const { localizarMensaje } = require('./idiomas');
 
 function obtenerCanalVoz(interaction) {
     const channel = interaction.member?.voice?.channel;
@@ -82,7 +83,8 @@ function vincularInterfazMusica(service) {
         session.panelTask = (session.panelTask || Promise.resolve()).catch(() => {}).then(async () => {
             await session.panel?.edit({ components: [] }).catch(() => null);
             if (session.current !== owner || session.closed) return;
-            const panel = await session.textChannel.send(crearMensajeReproduccion(session, owner));
+            const idioma = obtenerConfigServidor(session.channel.guild.id).idioma;
+            const panel = await session.textChannel.send(localizarMensaje(crearMensajeReproduccion(session, owner), idioma));
             session.panel = panel;
             if (session.current !== owner || session.closed) await panel.edit({ components: [] }).catch(() => null);
         }).catch(() => {});
@@ -93,7 +95,8 @@ function vincularInterfazMusica(service) {
     });
     service.on('trackError', (session, error) => {
         registrarEvento(session, 'Error de reproducción', 'No se pudo iniciar o continuar la canción.');
-        session.textChannel.send({ content: error.message, allowedMentions: { parse: [] } }).catch(() => null);
+        const idioma = obtenerConfigServidor(session.channel.guild.id).idioma;
+        session.textChannel.send(localizarMensaje({ content: error.message, allowedMentions: { parse: [] } }, idioma)).catch(() => null);
     });
     service.on('speechStart', session => {
         registrarEvento(session, 'Mensaje de voz iniciado', 'Vita comenzó a reproducir un mensaje de /decir. El contenido no se registra.');

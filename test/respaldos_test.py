@@ -55,6 +55,16 @@ class PruebasRespaldo(unittest.TestCase):
         if sys.platform != 'win32':
             self.assertEqual(archivo.stat().st_mode & 0o777, 0o600)
 
+    def test_incluye_musica_si_existe_y_admite_respaldos_anteriores(self):
+        self.assertNotIn('estado/music-state.json', respaldo.capturar(self.raiz))
+        estado = {'version': 1, 'queues': {}, 'favorites': {'guild:user': {}}}
+        (self.raiz / 'estado/music-state.json').write_text(json.dumps(estado))
+        datos = respaldo.capturar(self.raiz)
+        self.assertEqual(json.loads(datos['estado/music-state.json']), estado)
+        resultado = respaldo.ejecutar(self.raiz)
+        archivo = self.raiz / 'respaldo' / 'automaticos' / resultado['archivo']
+        self.assertGreater(respaldo.verificar(archivo), 0)
+
     def test_rotacion_conserva_solo_las_siete_ultimas(self):
         for _ in range(9):
             ultimo = respaldo.ejecutar(self.raiz)

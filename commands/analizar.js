@@ -26,7 +26,7 @@ module.exports = {
             if (!complete) verdict += ' Cobertura incompleta: ' + consulted + '/4 proveedores consultados.';
             if (gemini.configured('analysis')) {
                 try {
-                    const result = await gemini.generate({ kind: 'analysis', scope, contents: JSON.stringify({
+                    const result = await gemini.generate({ kind: 'analysis', scope, idioma: interaction.idioma, contents: JSON.stringify({
                         dominio: new URL(report.cleanUrl).hostname,
                         rutaDeDominios: report.ruta.map(url => new URL(url).hostname),
                         deteccionConfirmada: report.detectado, score: report.score, cobertura,

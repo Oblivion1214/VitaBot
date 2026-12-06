@@ -6,6 +6,7 @@ const { ServicioMusica } = require('../utils/servicioMusica');
 const { obtenerCanalVoz, crearMensajeCola } = require('../utils/interfazMusica');
 const play = require('../commands/play');
 const { ErrorAudio } = require('../audio/protocolo');
+const { Collection } = require('discord.js');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const track = name => ({ title: name, url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', author: 'YouTube', durationSeconds: 19 });
 function fixture(options = {}) {
@@ -195,4 +196,72 @@ test('controles rechazan miembros de otro canal y colas grandes caben en Discord
     assert.throws(() => obtenerCanalVoz(interaction), /mismo canal/);
     const payload = crearMensajeCola(session, 1); const embed = payload.embeds[0].toJSON();
     assert.ok(embed.description.length <= 4096); await tick();
+});
+test('guarda al añadir y saltar, conserva al cerrar y borra al detener explícitamente', async t => {
+    let saved;
+    const storage = { saveQueue: (_, queue) => { saved = structuredClone(queue); } };
+    const f = fixture({ storage }); t.after(() => f.service.close());
+    const session = f.service.enqueue(f.channel(), { id: 'text' }, [track('a'), track('b')], 'user');
+    await tick(); assert.deepEqual(saved.tracks.map(t => t.title), ['a', 'b']);
+    session.skip(); await tick(); assert.deepEqual(saved.tracks.map(t => t.title), ['b']);
+    f.service.close(); assert.deepEqual(saved.tracks.map(t => t.title), ['b']);
+    const second = f.service.enqueue(f.channel(), { id: 'text' }, saved.tracks);
+    await tick(); assert.equal(second.current.track.requestedBy, 'user');
+    second.stop(); assert.equal(saved.tracks.length, 0);
+});
+test('un fallo al persistir no consume una sesión ni altera la pista al saltar', async t => {
+    let fail = true;
+    const f = fixture({ storage: { saveQueue() { if (fail) throw Error('disk'); } } }); t.after(() => f.service.close());
+    assert.throws(() => f.service.enqueue(f.channel(), { id: 'text' }, [track('a')], 'u'), /guardar/);
+    assert.equal(f.service.sessions.size, 0);
+    fail = false;
+    const session = f.service.enqueue(f.channel(), { id: 'text' }, [track('a'), track('b')], 'u'); await tick();
+    fail = true; assert.throws(() => session.skip(), /guardar/);
+    assert.equal(session.current.track.title, 'a'); assert.equal(f.sources[0].closed, false);
+});
+test('un fallo de audio conserva la cola durable después de desconectarse por inactividad', async () => {
+    let saved;
+    const f = fixture({ storage: { saveQueue: (_, value) => { saved = structuredClone(value); } },
+        worker: { open: async () => { throw Error('offline'); } } });
+    f.service.enqueue(f.channel(), { id: 'text' }, [track('a'), track('b')], 'u');
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(f.service.sessions.size, 0);
+    assert.deepEqual(saved.tracks.map(t => t.title), ['a', 'b']);
+});
+test('un error de conexión conserva la cola durable para recuperarla después', async () => {
+    let saved;
+    const f = fixture({ storage: { saveQueue: (_, value) => { saved = structuredClone(value); } } });
+    f.service.enqueue(f.channel(), { id: 'text' }, [track('a'), track('b')], 'u');
+    await tick();
+    f.connections[0].emit('error', Error('voice disconnected'));
+    assert.equal(f.service.sessions.size, 0);
+    assert.deepEqual(saved.tracks.map(t => t.title), ['a', 'b']);
+    assert.equal(f.sources[0].closed, true);
+});
+test('la votación cuenta una vez a cada oyente y se reinicia para la siguiente pista', async t => {
+    const f = fixture(); t.after(() => f.service.close());
+    const channel = f.channel();
+    channel.members = new Map(['a', 'b', 'c', 'd'].map(id => [id, { id, user: { id, bot: false } }]));
+    const session = f.service.enqueue(channel, {}, [track('a'), track('b')], 'a'); await tick();
+    assert.equal(session.votarSalto('a').votes, 1);
+    assert.equal(session.votarSalto('a').votes, 1);
+    assert.throws(() => session.votarSalto('outsider'), /mismo canal/);
+    assert.equal(session.votarSalto('b').required, 3);
+    assert.equal(session.votarSalto('c').skipped, true);
+    assert.equal(session.current.track.title, 'b');
+    assert.equal(session.votarSalto('a').votes, 1);
+});
+test('recupera únicamente las colas autorizadas con oyentes y respeta el modo manual', async t => {
+    const saved = { voiceChannelId: 'voice', textChannelId: 'text', tracks: [track('guardada')] };
+    const storage = { listQueues: () => ['guild'], getQueue: () => saved, saveQueue() {} };
+    const f = fixture({ storage, worker: { health: async () => ({ status: 'ok' }) } }); t.after(() => f.service.close());
+    const channel = f.channel(); channel.isVoiceBased = () => true; channel.permissionsFor = () => ({ has: () => true });
+    channel.members = new Collection(channel.members);
+    const text = { id: 'text', isTextBased: () => true, permissionsFor: () => ({ has: () => true }) };
+    f.service.client.guilds = { cache: new Map([['guild', { channels: { fetch: async id => id === 'voice' ? channel : text }, members: { fetchMe: async () => ({}) } }]]) };
+    await f.service.restoreQueues({ permitted: () => false }); assert.equal(f.service.sessions.size, 0);
+    await f.service.restoreQueues({ getConfig: () => ({ recuperarCola: false }) }); assert.equal(f.service.sessions.size, 0);
+    channel.members.clear(); await f.service.restoreQueues(); assert.equal(f.service.sessions.size, 0);
+    channel.members.set('u', { user: { bot: false } }); await f.service.restoreQueues(); await tick();
+    assert.equal(f.service.get('guild').current.track.title, 'guardada');
 });

@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder, MessageFlags, version } = require('discord.js');
 const os = require('os');
 const osu = require('os-utils');
 
@@ -8,6 +8,7 @@ module.exports = {
         .setDescription('Muestra el estado técnico de VitaBot y el servidor.'),
 
     async execute(interaction) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         // Obtenemos datos del bot y del sistema
         const uptimeBot = process.uptime();
         const memBot = process.memoryUsage().heapUsed / 1024 / 1024; // MB
@@ -24,26 +25,24 @@ module.exports = {
         };
 
         // Medición de CPU (toma un segundo para ser precisa)
-        osu.cpuUsage(async (v) => {
-            const cpuUso = (v * 100).toFixed(2);
+        const cpuUso = await new Promise(resolve => osu.cpuUsage(value => resolve((value * 100).toFixed(2))));
 
-            const embed = new EmbedBuilder()
-                .setTitle('📊 Estado de los Sistemas - VitaBot')
-                .setThumbnail(interaction.client.user.displayAvatarURL())
-                .setColor('#FF9900')
-                .addFields(
-                    { name: '🖥️ Servidor', value: `\`\`\`OS: ${os.platform()} ${os.release()}\nArquitectura: ${os.arch()}\`\`\``, inline: false },
-                    { name: '⚙️ CPU', value: `\`${cpuUso}%\` de uso`, inline: true },
-                    { name: '💾 RAM del Sistema', value: `\`${memUso.toFixed(2)}GB / ${memTotal.toFixed(1)}GB\``, inline: true },
-                    { name: '🤖 RAM de VitaBot', value: `\`${memBot.toFixed(2)} MB\``, inline: true },
-                    { name: '⏱️ Uptime del Bot', value: `\`${formatUptime(uptimeBot)}\``, inline: true },
-                    { name: '📡 Latencia', value: `\`${interaction.client.ws.ping}ms\``, inline: true },
-                    { name: '📦 Versiones', value: `\`Node: ${process.version}\`\n\`Discord.js: v15.x\``, inline: true }
-                )
-                .setFooter({ text: `Consultado por: ${interaction.user.tag} 🔨` })
-                .setTimestamp();
+        const embed = new EmbedBuilder()
+            .setTitle('📊 Estado de los Sistemas - VitaBot')
+            .setThumbnail(interaction.client.user.displayAvatarURL())
+            .setColor('#FF9900')
+            .addFields(
+                { name: '🖥️ Servidor', value: `\`\`\`Sistema operativo: ${os.platform()} ${os.release()}\nArquitectura: ${os.arch()}\`\`\``, inline: false },
+                { name: '⚙️ CPU', value: `\`${cpuUso}%\` de uso`, inline: true },
+                { name: '💾 RAM del Sistema', value: `\`${memUso.toFixed(2)}GB / ${memTotal.toFixed(1)}GB\``, inline: true },
+                { name: '🤖 RAM de VitaBot', value: `\`${memBot.toFixed(2)} MB\``, inline: true },
+                { name: '⏱️ Tiempo en línea', value: `\`${formatUptime(uptimeBot)}\``, inline: true },
+                { name: '📡 Latencia', value: `\`${interaction.client.ws.ping}ms\``, inline: true },
+                { name: '📦 Versiones', value: `\`Node.js: ${process.version}\`\n\`Discord.js: ${version}\``, inline: true }
+            )
+            .setFooter({ text: `Consultado por: ${interaction.user.tag} 🔨` })
+            .setTimestamp();
 
-            return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
-        });
+        return interaction.editReply({ embeds: [embed] });
     },
 };

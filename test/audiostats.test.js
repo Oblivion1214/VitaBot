@@ -9,5 +9,6 @@ test('estadísticas indican el objetivo Opus y no exponen infraestructura', asyn
     const embed = response.embeds[0].toJSON();
     assert.ok(embed.fields.some(field => field.value.includes('objetivo 64 kbps')));
     assert.ok(embed.fields.some(field => field.value === '1:05'));
+    assert.equal(embed.fields.find(field => field.name === 'Estado').value, 'Reproduciendo');
     assert.ok(!JSON.stringify(embed).includes('100.'));
 });

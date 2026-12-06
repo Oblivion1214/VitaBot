@@ -8,9 +8,9 @@ const solicitudesEnCurso = new Set();
 const COOLDOWN_MS = 5000;
 const RESPUESTA_NO_DISPONIBLE = 'Hmph… Ahora no puedo responder. Dame un momento e inténtalo de nuevo.';
 
-function limitarRespuesta(texto) {
+function limitarRespuesta(texto, idioma = 'es') {
     const prefijo = '**Vita:** ';
-    const sufijo = '\n… ¡Eso da para otra charla!';
+    const sufijo = idioma === 'en' ? '\n… That is a story for another chat!' : '\n… ¡Eso da para otra charla!';
     if (prefijo.length + texto.length <= 2000) return prefijo + texto;
     let recorte = texto.slice(0, 2000 - prefijo.length - sufijo.length);
     // No dejar medio emoji al cortar una cadena UTF-16.
@@ -65,14 +65,14 @@ module.exports = {
 
         try {
             await interaction.deferReply();
-            const result = await gemini.generate({ contents: promptUsuario, scope });
+            const result = await gemini.generate({ contents: promptUsuario, scope, idioma: interaction.idioma });
             const respuesta = result.status === 'blocked' ? RESPUESTA_TEMA_NO_PERMITIDO
                 : result.text && esRespuestaTecnica(result.text) ? RESPUESTA_TEMA_TECNICO : result.text;
 
             // No se guardan mensajes, respuestas ni identificadores del usuario en los logs de chat.
             return await interaction.editReply({
                 ...solicitud,
-                content: respuesta ? limitarRespuesta(respuesta) : RESPUESTA_NO_DISPONIBLE,
+                content: respuesta ? limitarRespuesta(respuesta, interaction.idioma) : RESPUESTA_NO_DISPONIBLE,
             });
         } catch {
             return interaction.editReply({ ...solicitud, content: RESPUESTA_NO_DISPONIBLE });

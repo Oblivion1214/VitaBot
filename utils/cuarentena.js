@@ -1,6 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits: P } = require('discord.js');
 const { almacenSeguridad } = require('./almacenSeguridad');
 const { obtenerCanalLog, obtenerConfigServidor } = require('./logger');
+const { localizarMensaje } = require('./idiomas');
 const activeMessages = new Set(), activeDecisions = new Set();
 function buttons(id) {
     return [new ActionRowBuilder().addComponents(
@@ -23,9 +24,10 @@ async function ejecutarCuarentena(message, report, dependencies = {}) {
     const getConfig = dependencies.getConfig || obtenerConfigServidor;
     if (!message.guild || activeMessages.has(message.id)) return false;
     activeMessages.add(message.id);
-    let record, panel;
+    let record, panel, idioma;
     try {
         const config = getConfig(message.guild.id);
+        idioma = config.idioma;
         if (!config.activo || !config.categorias?.seguridad) return false;
         const channel = await getLog(message.guild);
         const bot = await message.guild.members.fetchMe({ force: true });
@@ -36,18 +38,18 @@ async function ejecutarCuarentena(message, report, dependencies = {}) {
         const fresh = await currentMessage(message.channel, message.id);
         if (!fresh || fresh.content !== message.content || fresh.editedTimestamp !== message.editedTimestamp || !puedeConservar(fresh) ||
             !message.channel.permissionsFor(bot)?.has([P.ViewChannel, P.ManageMessages, P.ReadMessageHistory])) {
-            await channel.send({ content: '⚠️ Enlace sospechoso: el mensaje se conserva para revisión manual porque cambió o contiene elementos que no puedo restaurar íntegramente.',
-                allowedMentions: { parse: [] } });
+            await channel.send(localizarMensaje({ content: '⚠️ Enlace sospechoso: el mensaje se conserva para revisión manual porque cambió o contiene elementos que no puedo restaurar íntegramente.',
+                allowedMentions: { parse: [] } }, idioma));
             return false;
         }
         record = store.createCase({ guildId: message.guild.id, channelId: message.channelId, originalMessageId: message.id,
             authorId: message.author.id, authorName: (message.author.tag || message.author.username || 'Usuario').slice(0, 100),
             content: fresh.content, editedTimestamp: fresh.editedTimestamp, reason: String(report.motivo || 'Amenaza detectada').slice(0, 300) });
-        panel = await channel.send({ embeds: [new EmbedBuilder().setTitle('🛡️ Revisión de enlace')
+        panel = await channel.send(localizarMensaje({ embeds: [new EmbedBuilder().setTitle('🛡️ Revisión de enlace')
             .setDescription('Se ha detectado un enlace sospechoso. Solo un moderador autorizado puede decidir. La copia recuperable se conserva durante 7 días.')
             .addFields({ name: 'Caso', value: record.id }, { name: 'Canal original', value: `<#${record.channelId}>` },
                 { name: 'Motivo', value: record.reason })
-            .setColor('#FFA500')], components: buttons(record.id), allowedMentions: { parse: [] } });
+            .setColor('#FFA500')], components: buttons(record.id), allowedMentions: { parse: [] } }, idioma));
         store.transitionCase(record.id, 'prepared', { panelMessageId: panel.id, panelChannelId: channel.id, status: 'deleting' });
         // Check again after delivery: never remove a changed message using an older snapshot.
         const beforeDelete = await currentMessage(message.channel, message.id);
@@ -62,7 +64,7 @@ async function ejecutarCuarentena(message, report, dependencies = {}) {
         console.warn('[Cuarentena] Operación incompleta; se conserva el registro recuperable y no se repite el borrado.');
         if (panel && record) {
             // Leave its bound panel available: the handler verifies whether deletion actually happened.
-            await panel.edit({ content: '⚠️ Operación incompleta. Revisa el mensaje original antes de decidir.', allowedMentions: { parse: [] } }).catch(() => null);
+            await panel.edit(localizarMensaje({ content: '⚠️ Operación incompleta. Revisa el mensaje original antes de decidir.', allowedMentions: { parse: [] } }, idioma)).catch(() => null);
         }
         return false;
     } finally { activeMessages.delete(message.id); }
@@ -111,7 +113,7 @@ async function manejarBotonCuarentena(interaction, store = almacenSeguridad) {
             const payload = { allowedMentions: { parse: [] }, content: `✅ Mensaje restaurado de ${record.authorName}:` };
             if (record.content.length <= 1800) payload.content += `\n${record.content}`;
             else payload.files = [{ attachment: Buffer.from(record.content, 'utf8'), name: 'mensaje-original.txt' }];
-            const restored = await channel.send(payload);
+            const restored = await channel.send(localizarMensaje(payload, interaction.idioma));
             store.transitionCase(id, 'restoring', { status: 'restored', restoredMessageId: restored.id });
         }
         await interaction.message.edit({ content: match[1] === 'deny' ? '🛡️ Eliminación confirmada por un moderador.' : '✅ Mensaje restaurado por un moderador.', components: [], allowedMentions: { parse: [] } });

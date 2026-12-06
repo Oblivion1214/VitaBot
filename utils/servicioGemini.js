@@ -44,7 +44,7 @@ function crearServicioGemini({ env = process.env, clientFactory = options => new
     }
     return {
         configured(kind = 'chat') { return !!env.GEMINI_API_KEY && obtenerModelos(env, kind).length > 0; },
-        async generate({ contents, scope, kind = 'chat' }) {
+        async generate({ contents, scope, kind = 'chat', idioma = 'es' }) {
             const models = obtenerModelos(env, kind);
             if (!env.GEMINI_API_KEY || !models.length) return { status: 'unavailable', text: '' };
             const tipo = kind === 'analysis' ? 'analysis' : 'chat';
@@ -61,7 +61,8 @@ function crearServicioGemini({ env = process.env, clientFactory = options => new
                     if (remaining <= 0) break;
                     try {
                         const response = await client.models.generateContent({ model, contents, config: {
-                            systemInstruction: kind === 'analysis' ? INSTRUCCIONES_ANALISIS : INSTRUCCIONES_SISTEMA_VITA,
+                            systemInstruction: (kind === 'analysis' ? INSTRUCCIONES_ANALISIS : INSTRUCCIONES_SISTEMA_VITA) +
+                                (idioma === 'en' ? '\nRespond in English. Keep the character and all the rules above.' : ''),
                             temperature: kind === 'analysis' ? 0.2 : 0.75, maxOutputTokens: kind === 'analysis' ? 384 : 1024,
                             automaticContinuation: false, httpOptions: { timeout: remaining, retryOptions: { attempts: 1 } },
                             abortSignal: AbortSignal.timeout(remaining),

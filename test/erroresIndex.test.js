@@ -7,7 +7,7 @@ const { instalarManejoErrores } = require('../utils/manejoErrores');
 const codigo = fs.readFileSync(require.resolve('../index'), 'utf8');
 const marca = 'SECRETO_SINTETICO_NO_REAL_12345';
 const turno = () => new Promise(resolve => setImmediate(resolve));
-function preparar({ falloEntorno, falloIdentidad, falloComando, falloLogin, falloRespuesta, permitido = true } = {}) {
+function preparar({ falloEntorno, falloIdentidad, falloComando, falloLogin, falloRespuesta, permitido = true, idioma = 'es' } = {}) {
     const proceso = new EventEmitter(), registros = [], auditorias = [], salidas = [], cierres = [], temporizadores = [], respuestas = [];
     proceso.env = { TOKEN: marca }; proceso.exit = codigo => salidas.push(codigo);
     let client, control, opcionesDotenv;
@@ -30,9 +30,11 @@ function preparar({ falloEntorno, falloIdentidad, falloComando, falloLogin, fall
         'discord.js': { Client: Cliente, Collection: Map, GatewayIntentBits: {}, MessageFlags: { Ephemeral: 64 } },
         fs: { readdirSync: () => ['prueba.js'] },
         'genius-lyrics': { Client: class {} },
-        './utils/logger': { log: async (guild, datos) => auditorias.push(datos), obtenerConfigServidor: () => ({ activo: false }) },
+        './utils/logger': { log: async (guild, datos) => auditorias.push(datos), obtenerConfigServidor: () => ({ activo: false, idioma }) },
         './utils/servicioMusica': { ServicioMusica: Musica },
         './utils/interfazMusica': { vincularInterfazMusica() {} },
+        './utils/idiomas': require('../utils/idiomas'),
+        './utils/almacenMusica': { almacenMusica: {} },
         './utils/musicButtons': {},
         './utils/guildSetup': { registrarGuildCreate() {}, setupCollectors: new Map() },
         './utils/linkGuard': {}, './utils/rolesAutoservicio': {}, './utils/cuarentena': {},
@@ -86,6 +88,13 @@ test('el cierre por señal limpia y deja de aceptar comandos', async () => {
     const f = preparar(); let ejecutado = false; f.comando.execute = async () => { ejecutado = true; };
     f.proceso.emit('SIGTERM'); await f.client.listeners('interactionCreate')[0](f.interaccion); await turno();
     assert.deepEqual(f.cierres, ['mantenimiento', 'musica', 'discord']); assert.deepEqual(f.salidas, [0]); assert.equal(ejecutado, false);
+});
+test('el dispatcher aplica el idioma guardado a las respuestas de comandos', async () => {
+    const f = preparar({ idioma: 'en' });
+    f.interaccion.guildId = 'servidor';
+    f.comando.execute = interaction => interaction.reply({ content: '✅ Canción añadida a la cola.' });
+    await f.client.listeners('interactionCreate')[0](f.interaccion);
+    assert.equal(f.respuestas[0].content, '✅ Track added to the queue.');
 });
 test('una respuesta de cooldown que Discord rechaza sigue siendo un fallo recuperable', async () => {
     const f = preparar(), ejecutar = f.client.listeners('interactionCreate')[0];

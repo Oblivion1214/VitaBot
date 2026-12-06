@@ -9,7 +9,7 @@ function guardarEntorno(archivo, datos) {
     const temporal = archivo + '.' + process.pid + '.tmp';
     try {
         fs.writeFileSync(temporal, Object.entries(datos).map(([clave, valor]) => {
-            const texto = ['PRODUCTION_ENV_PATH', 'AUDIT_CONFIG_PATH', 'SECURITY_STATE_PATH'].includes(clave) ? String(valor).replaceAll('\\', '/') : String(valor);
+            const texto = ['PRODUCTION_ENV_PATH', 'AUDIT_CONFIG_PATH', 'SECURITY_STATE_PATH', 'MUSIC_STATE_PATH'].includes(clave) ? String(valor).replaceAll('\\', '/') : String(valor);
             return `${clave}=${JSON.stringify(texto)}`;
         }).join('\n') + '\n', { flag: 'wx', mode: 0o600 });
         fs.renameSync(temporal, archivo); fs.chmodSync(archivo, 0o600);
@@ -23,13 +23,14 @@ function prepararPruebas({ raiz = process.cwd(), principal, estado = path.join(o
     const archivo = path.join(raiz, '.env'), produccion = parseEnv(fs.readFileSync(path.join(principal, '.env'), 'utf8'));
     const previo = fs.existsSync(archivo) ? parseEnv(fs.readFileSync(archivo, 'utf8')) : {};
     estado = path.resolve(estado);
-    const rutas = { AUDIT_CONFIG_PATH: path.join(estado, 'audit-config.json'), SECURITY_STATE_PATH: path.join(estado, 'security-state.json') };
+    const rutas = { AUDIT_CONFIG_PATH: path.join(estado, 'audit-config.json'), SECURITY_STATE_PATH: path.join(estado, 'security-state.json'), MUSIC_STATE_PATH: path.join(estado, 'music-state.json') };
     validarSeparacionEstado(rutas, raiz, produccion, principal);
     const marcador = path.join(raiz, '.vitabot-pruebas');
     if (fs.existsSync(marcador) && fs.lstatSync(marcador).isSymbolicLink()) throw Error('Marcador enlazado no permitido.');
     fs.writeFileSync(marcador, 'pruebas\n', { mode: 0o600 });
     if (previo.BOT_ENV === 'test' && previo.PRODUCTION_ENV_PATH === path.join(principal, '.env').replaceAll('\\', '/') &&
-        previo.AUDIT_CONFIG_PATH === rutas.AUDIT_CONFIG_PATH.replaceAll('\\', '/') && previo.SECURITY_STATE_PATH === rutas.SECURITY_STATE_PATH.replaceAll('\\', '/')) {
+        previo.AUDIT_CONFIG_PATH === rutas.AUDIT_CONFIG_PATH.replaceAll('\\', '/') && previo.SECURITY_STATE_PATH === rutas.SECURITY_STATE_PATH.replaceAll('\\', '/') &&
+        (!previo.MUSIC_STATE_PATH || previo.MUSIC_STATE_PATH === rutas.MUSIC_STATE_PATH.replaceAll('\\', '/'))) {
         return { preparado: true, sinCambios: true, credencialesPendientes: !previo.TOKEN || !previo.CLIENT_ID || !previo.TEST_GUILD_ID };
     }
     const configuracion = { BOT_ENV: 'test', PRODUCTION_ENV_PATH: path.join(principal, '.env'), TOKEN: '', CLIENT_ID: '', TEST_GUILD_ID: '', ...rutas };
@@ -43,7 +44,7 @@ function prepararPruebas({ raiz = process.cwd(), principal, estado = path.join(o
     for (const clave of ['GEMINI_API_KEY', 'GENIUS_TOKEN', 'HF_TOKEN', 'VIRUSTOTAL_KEY', 'GOOGLE_SAFE_BROWSING_KEY', 'IPQS_KEY', 'URLSCAN_KEY', 'URLHAUS_KEY']) configuracion[clave] = '';
     configuracion.URLSCAN_ENABLED = 'false';
     fs.mkdirSync(estado, { recursive: true, mode: 0o700 });
-    for (const [nombre, inicial] of [['audit-config.json', {}], ['security-state.json', { version: 1, panels: {}, cases: {} }]]) {
+    for (const [nombre, inicial] of [['audit-config.json', {}], ['security-state.json', { version: 1, panels: {}, cases: {} }], ['music-state.json', { version: 1, queues: {}, favorites: {} }]]) {
         const destino = path.join(estado, nombre), almacen = crearAlmacenConfiguracionJson(destino);
         if (fs.existsSync(destino)) almacen.read(); else almacen.write(inicial);
     }

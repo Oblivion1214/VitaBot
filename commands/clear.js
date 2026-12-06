@@ -1,6 +1,7 @@
 // commands/clear.js — Sistema de Limpieza con Auditoría Sanitizada
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, EmbedBuilder } = require('discord.js');
-const { log, sanitizeErrorMessage } = require('../utils/logger'); //
+const { log } = require('../utils/logger');
+const { localizarMensaje } = require('../utils/idiomas');
 
 module.exports = {
     cooldown: 10,
@@ -31,14 +32,14 @@ module.exports = {
         }
 
         try {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             // 2. EJECUCIÓN DE LIMPIEZA
             // El flag 'true' filtra mensajes de más de 14 días (límite de la API de Discord)
             const borrados = await canal.bulkDelete(cantidad, true);
 
             // 3. RESPUESTA AL USUARIO
-            await interaction.reply({
+            await interaction.editReply({
                 content: `✅ Limpieza ejecutada. Se borraron **${borrados.size}** mensajes correctamente.`,
-                flags: MessageFlags.Ephemeral
             });
 
             // 4. LOG DE CANAL (Público/Moderación)
@@ -54,7 +55,7 @@ module.exports = {
                 .setFooter({ text: 'VitaBot Shield 🔨' });
 
             // Enviamos el aviso al canal, fallando silenciosamente si no hay permisos
-            await canal.send({ embeds: [logEmbed] }).catch(() => null);
+            await canal.send(localizarMensaje({ embeds: [logEmbed] }, interaction.idioma)).catch(() => null);
 
             // 5. LOG DE AUDITORÍA PRIVADO (Usa logger.js)
             await log(interaction.guild, {
@@ -70,15 +71,15 @@ module.exports = {
             });
 
         } catch (error) {
-            console.error('[Clear Error]:', error);
+            console.error('[Limpieza] No se pudo completar la operación.');
 
             // Reporte de error al sistema de auditoría con sanitización de rutas
             await log(interaction.guild, {
                 categoria: 'sistema',
                 titulo: 'Error en limpieza de canal',
-                descripcion: `Fallo al intentar ejecutar bulkDelete en el servidor.`,
+                descripcion: 'No se pudo completar la limpieza de mensajes.',
                 usuario: interaction.user,
-                error: sanitizeErrorMessage(error.message), //
+                error: 'La operación de limpieza falló. Revisa los permisos del bot.',
             }).catch(() => null);
 
             const errorResponse = {
@@ -88,7 +89,7 @@ module.exports = {
 
             // Manejo seguro de respuestas para evitar "Unknown Interaction"
             if (interaction.replied || interaction.deferred) {
-                await interaction.followUp(errorResponse).catch(() => null);
+                await interaction.editReply({ content: errorResponse.content }).catch(() => null);
             } else {
                 await interaction.reply(errorResponse).catch(() => null);
             }

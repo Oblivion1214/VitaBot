@@ -18,10 +18,11 @@ module.exports = {
             option.setName('pregunta')
             .setDescription('Lo que quieres preguntarle a la bola mágica')
             .setRequired(true)
+            .setMaxLength(1024)
         ),
 
     async execute(interaction) {
-        const preguntaUsuario = interaction.options.getString('pregunta');
+        const preguntaUsuario = interaction.options.getString('pregunta').slice(0, 1024).toWellFormed();
         const respuestaMistica = respuestas[Math.floor(Math.random() * respuestas.length)];
 
         const embed = new EmbedBuilder()
@@ -36,6 +37,7 @@ module.exports = {
                 iconURL: interaction.user.displayAvatarURL() 
             });
 
+        await interaction.deferReply();
         await log(interaction.guild, {
             categoria: 'general',
             titulo: 'Bola 8 consultada',
@@ -47,6 +49,6 @@ module.exports = {
             usuario: interaction.user,
         });
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
     },
 };

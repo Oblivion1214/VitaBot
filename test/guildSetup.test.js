@@ -34,7 +34,7 @@ function fixture(options = {}) {
         obtenerCanalLog: options.getLog || (async () => logChannel),
     };
     const sandbox = { module: { exports: {} }, console: { log() {}, error() {}, warn() {} },
-        require: name => name === 'discord.js' ? discord : name === './identidadEjecucion'
+        require: name => name === './idiomas' ? require('../utils/idiomas') : name === 'discord.js' ? discord : name === './identidadEjecucion'
             ? { esServidorPermitido: () => options.permitido !== false } : logger,
         setTimeout(fn, ms) { const timer = { fn, ms, cleared: false, unref() {} }; timers.push(timer); return timer; },
         clearTimeout(timer) { if (timer) timer.cleared = true; },

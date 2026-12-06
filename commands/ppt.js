@@ -22,9 +22,20 @@ module.exports = {
         await interaction.reply({ embeds: [embedInicial], components: [fila] });
         const respuesta = await interaction.fetchReply();
 
-        const collector = respuesta.createMessageComponentCollector({ time: 30000 });
+        const collector = respuesta.createMessageComponentCollector({
+            filter: i => ['piedra', 'papel', 'tijera'].includes(i.customId), time: 30000,
+        });
 
-        collector.on('collect', async i => {
+        let finished = false;
+        collector.on('collect', i => {
+            terminarPartida(i).catch(async () => {
+                finished = true;
+                collector.stop('error');
+                await interaction.editReply({ content: 'No pude completar la partida. Usa `/ppt` para iniciar otra.',
+                    embeds: [], components: [] }).catch(() => null);
+            });
+        });
+        async function terminarPartida(i) {
             // Verificación de usuario
             if (i.user.id !== interaction.user.id) {
                 return i.reply({ 
@@ -32,6 +43,9 @@ module.exports = {
                     flags: MessageFlags.Ephemeral 
                 });
             }
+            if (finished) return i.reply({ content: 'La partida ya terminó. Usa `/ppt` para jugar otra.', flags: MessageFlags.Ephemeral });
+            finished = true;
+            await i.deferUpdate();
 
             const eleccionUsuario = i.customId;
             const opciones = ['piedra', 'papel', 'tijera'];
@@ -56,7 +70,7 @@ module.exports = {
                 color = '#FF0000';
             }
 
-            await log(interaction.guild, {
+            const registro = {
                 categoria: 'general',
                 titulo: 'Partida de PPT completada',
                 descripcion: `Una partida de Piedra, Papel o Tijera ha concluido.`,
@@ -66,7 +80,7 @@ module.exports = {
                     { name: '🤖 Bot eligió', value: `${emojis[eleccionBot]} ${eleccionBot}`, inline: true },
                 ],
                 usuario: interaction.user,
-            });
+            };
 
             const embedFinal = new EmbedBuilder()
                 .setTitle(`Resultado: ${resultado}`)
@@ -82,17 +96,14 @@ module.exports = {
             btnTijera.setDisabled(true);
             const filaDesactivada = new ActionRowBuilder().addComponents(btnPiedra, btnPapel, btnTijera);
 
-            try {
-                // Usamos update para que los botones se vean desactivados inmediatamente
-                await i.update({ embeds: [embedFinal], components: [filaDesactivada] });
-                collector.stop(); // Terminamos el colector manualmente
-            } catch (err) {
-                console.error('Error al actualizar PPT:', err.message);
-            }
-        });
+            await i.editReply({ embeds: [embedFinal], components: [filaDesactivada] });
+            collector.stop('completed');
+            await log(interaction.guild, registro).catch(() => null);
+        }
 
-        collector.on('end', collected => {
-            if (collected.size === 0) {
+        collector.on('end', (_, reason) => {
+            if (reason === 'time' && !finished) {
+                finished = true;
                 embedInicial.setDescription('⏳ El tiempo se acabó. Te dio miedo jugar.');
                 embedInicial.setColor('#808080');
                 
@@ -101,7 +112,7 @@ module.exports = {
                 btnTijera.setDisabled(true);
                 const filaDesactivada = new ActionRowBuilder().addComponents(btnPiedra, btnPapel, btnTijera);
 
-                interaction.editReply({ embeds: [embedInicial], components: [filaDesactivada] }).catch(console.error);
+                interaction.editReply({ embeds: [embedInicial], components: [filaDesactivada] }).catch(() => null);
             }
         });
     }

@@ -22,7 +22,15 @@ Private provider reports are still processed and retained under provider policie
 YouTube session cookies remain on the personal audio worker and are passed to yt-dlp
 for authorized YouTube requests; they must not be committed or transferred with code.
 
-3. Local moderation storage
+3. Local storage and community features
+Personal music lists store track metadata and the owning Discord user/server IDs.
+Queue recovery stores track metadata and the voice/text channel IDs. The current
+track restarts from the beginning. Users can delete their lists with /listas borrar.
+Stopping playback clears the recovery queue. Leaving a server removes that server's
+music data. Local state backups retain up to seven daily copies.
+Poll questions/answers and scheduled events are stored by Discord using its native
+features and remain subject to server permissions and Discord retention.
+
 The private security-state.json stores bound role-panel IDs and quarantine records
 containing message text, author/server/channel/message IDs, reason and decision state.
 A recoverable record and a private review panel are required before automatic deletion.

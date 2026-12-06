@@ -136,3 +136,14 @@ test('TTS no acepta texto largo ni idiomas arbitrarios y no abre procesos', asyn
     }
     assert.equal((await f.client.health()).activeStreams, 0);
 });
+test('/decir envía al worker el idioma seleccionado', async () => {
+    for (const idioma of ['es', 'en']) {
+        const client = new ClienteAudio({ baseUrl: 'http://audio:3001', token, fetchImpl: async (_, options) => {
+            assert.deepEqual(JSON.parse(options.body), { text: 'Mensaje original', lang: idioma });
+            return new Response('OggS', { headers: { 'Content-Type': 'audio/ogg' } });
+        } });
+        const source = await client.speak('Mensaje original', 64, undefined, idioma);
+        source.stream.on('error', () => {});
+        source.close();
+    }
+});
