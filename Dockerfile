@@ -28,8 +28,8 @@ USER node
 CMD ["node", "--test"]
 
 FROM base AS audio
-ARG YTDLP_VERSION=2026.8.19
-ARG EJS_VERSION=0.8.0
+ARG YTDLP_VERSION=2026.12.12
+ARG EJS_VERSION=0.9.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg python3 python3-venv \
     && python3 -m venv /opt/audio \

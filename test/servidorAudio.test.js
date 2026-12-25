@@ -116,6 +116,44 @@ test('fallo al iniciar FFmpeg devuelve 502 y libera el trabajo', async () => {
     transmitirOpus({ response, tools, inputArgs: [], bitrate: 64, onDone: () => done++, spawnImpl: () => { throw Error('spawn failed'); } });
     assert.equal(response.status, 502); assert.equal(done, 1);
 });
+
+test('el rechazo del extractor se identifica sin filtrar URLs ni cookies a respuestas o registros', () => {
+    const { traducir } = require('../utils/idiomas');
+    const response = new PassThrough(), processes = [], diagnostics = [], chunks = [];
+    response.on('data', chunk => chunks.push(chunk));
+    response.writeHead = status => { response.status = status; response.headersSent = true; };
+    let done = 0;
+    transmitirOpus({ response, tools, inputArgs: [], bitrate: 64, onDone: () => done++,
+        onDiagnostic: details => diagnostics.push(details), spawnImpl: () => {
+            const proc = new EventEmitter(); proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
+            proc.kill = () => { proc.killed = true; }; processes.push(proc); return proc;
+        } });
+    processes[1].stderr.write('ERROR: unable to download video data: HTTP Error 4');
+    processes[1].stderr.write('03: Forbidden https://private.invalid/?token=SECRET Cookie: PRIVATE');
+    processes[1].emit('close', 1);
+    processes[0].emit('close', 1);
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    assert.equal(response.status, 502); assert.match(body.error, /YouTube rechazó/);
+    assert.match(traducir(body.error, 'en'), /YouTube denied/);
+    assert.deepEqual(diagnostics, [{ stage: 'extractor', code: 'youtube_access', exitCode: 1 }]);
+    assert.doesNotMatch(JSON.stringify([body, diagnostics]), /SECRET|PRIVATE|private.invalid|Cookie/);
+    assert.equal(done, 1); assert.ok(processes.every(proc => proc.killed));
+});
+
+test('un error del conversor conserva el diagnóstico seguro y libera los procesos aunque falle el registro', () => {
+    const response = new PassThrough(), processes = [], chunks = [];
+    response.on('data', chunk => chunks.push(chunk));
+    response.writeHead = status => { response.status = status; response.headersSent = true; };
+    let done = 0;
+    transmitirOpus({ response, tools, inputArgs: [], bitrate: 64, onDone: () => done++,
+        onDiagnostic: () => { throw Error('logger unavailable'); }, spawnImpl: () => {
+            const proc = new EventEmitter(); proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
+            proc.kill = () => { proc.killed = true; }; processes.push(proc); return proc;
+        } });
+    processes[0].stderr.write('Invalid data PRIVATE'); processes[0].emit('close', 1);
+    assert.match(JSON.parse(Buffer.concat(chunks).toString()).error, /convertir el audio/);
+    assert.equal(done, 1); assert.ok(processes.every(proc => proc.killed));
+});
 test('datos tardíos de FFmpeg después de cancelar no reabren ni escriben la respuesta', () => {
     const abort = new AbortController(), response = new PassThrough(), processes = [];
     let headers = 0, done = 0;
